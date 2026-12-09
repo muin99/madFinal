@@ -6,6 +6,9 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text } from "reac
 import { useStudents } from "../context/students-context";
 import { Student } from "../data/students";
 import FormField from "./form-field";
+import { api } from "../services/api"; 
+
+import { showAlert } from "../services/alert"; 
 
 // Shape of the form's own state — note skillsText is a single
 // string here; it gets split into an array only on submit.
@@ -130,36 +133,74 @@ export default function AddStudentForm() {
     // Submit effect
     // Simulates a network request and dispatches the new student to the
     // global context after a 1.5 second delay.
-    useEffect(() => {
-        if (!submitTrigger) return;
+ useEffect(() => { 
 
-        // Simulate a 1.5 second network request
-        const timeoutId = setTimeout(() => {
-            const newStudent: Student = {
-                id: Date.now().toString(),
-                name: formData.name.trim(),
-                studentId: formData.studentId.trim(),
-                department: formData.department.trim(),
-                bio: formData.bio.trim(),
-                skills: formData.skillsText
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter((s) => s.length > 0),
-                avatarUrl: "https://i.pravatar.cc/150?u=" + Date.now(),
-            };
+        if (!submitTrigger) return; 
 
-            setIsSubmitting(false);
-            setSubmitTrigger(false);
-            dispatch({ type: "ADD_STUDENT", payload: newStudent });
-            router.back();
-        }, 1500);
+  
 
-        // Cleanup: if the component unmounts (user navigates away) before
-        // the timeout fires, cancel it. Without this, the callback would
-        // try to update state on an unmounted component.
-        return () => {
-            clearTimeout(timeoutId);
-        };
+        let cancelled = false; // set by the cleanup if the screen unmounts 
+
+  
+
+        api.post<Student>("/students", { 
+
+            name: formData.name.trim(), 
+
+            studentId: formData.studentId.trim(), 
+
+            department: formData.department.trim(), 
+
+            bio: formData.bio.trim(), 
+
+            skills: formData.skillsText 
+
+                .split(",") 
+
+                .map((s) => s.trim()) 
+
+                .filter((s) => s.length > 0), 
+
+        }) 
+
+            .then(({ data }) => { 
+
+                if (cancelled) return; 
+
+                // data is the student the server created, including its id 
+
+                dispatch({ type: "ADD_STUDENT", payload: data }); 
+
+                router.back(); 
+
+            }) 
+
+            .catch(() => { 
+
+                if (!cancelled) showAlert("Error", "Could not save student. Is the server running?"); 
+
+            }) 
+
+            .finally(() => { 
+
+                if (cancelled) return; 
+
+                setIsSubmitting(false); 
+
+                setSubmitTrigger(false); 
+
+            }); 
+
+  
+
+        // Cleanup: ignore the response if the user navigates away first 
+
+        return () => { 
+
+            cancelled = true; 
+
+        }; 
+
     }, [submitTrigger]);
 
     return (

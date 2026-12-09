@@ -31,7 +31,7 @@ export default function HomeScreen() {
     const debouncedQuery = useDebounce(query, 300);
 
     // NEW (Week 5): read students directly from the global context
-    const { students, isLoading } = useStudents();
+    const { students, isLoading, error } = useStudents();
 
     // NEW: State 2: the currently selected student (null = none selected)
     const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
@@ -62,13 +62,41 @@ export default function HomeScreen() {
 
     // NEW (Week 7): show a spinner while AsyncStorage is loading.
     // This guard sits after every hook, so the hook order never changes.
-    if (isLoading) {
-        return (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-                <ActivityIndicator size="large" color="#0D9488" />
-            </View>
-        );
-    }
+    if (isLoading) { 
+
+    return ( 
+
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}> 
+
+            <ActivityIndicator size="large" color="#0D9488" /> 
+
+            <Text style={{ marginTop: 12, color: "#64748B" }}>Loading students...</Text> 
+
+        </View> 
+
+    ); 
+
+} 
+
+  
+
+// Error state: the server is unreachable or crashed 
+
+if (error) { 
+
+    return ( 
+
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}> 
+
+            <Text style={{ fontSize: 18, fontWeight: "bold", color: "#EF4444" }}>Connection Error</Text> 
+
+            <Text style={{ color: "#64748B", marginTop: 8, textAlign: "center" }}>{error}</Text> 
+
+        </View> 
+
+    ); 
+
+} 
 
     return (
         // View is the container that contains the list of students.
