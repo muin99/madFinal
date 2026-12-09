@@ -1,147 +1,140 @@
-// server/index.js 
+// server/index.js
 
-const express = require("express"); 
+const express = require("express");
 
-const cors = require("cors"); 
+const cors = require("cors");
 
-  
+const app = express();
 
-const app = express(); 
+app.use(express.json()); // parse incoming JSON request bodies
 
-app.use(express.json()); // parse incoming JSON request bodies 
+app.use(cors()); // allow requests from the React Native app
 
-app.use(cors()); // allow requests from the React Native app 
+// ── In-memory data store ────────────────────────────────
 
-  
+// In a real app this would be a database. For now, an array is fine.
 
-// ── In-memory data store ──────────────────────────────── 
+// Paste the STUDENTS array from data/students.ts here (only the
 
-// In a real app this would be a database. For now, an array is fine. 
+// [ ... ] part, not the "export const" line).
 
-// Paste the STUDENTS array from data/students.ts here (only the 
+let students = [
+  {
+    id: "1",
 
-// [ ... ] part, not the "export const" line). 
+    name: "Rakib Rahman",
 
-let students = [ 
+    studentId: "22-12345-1",
 
-  { 
+    department: "Computer Science",
 
-    id: "1", 
+    bio: "Passionate about mobile development.",
 
-    name: "Rakib Rahman", 
+    skills: ["React Native", "TypeScript", "Node.js"],
 
-    studentId: "22-12345-1", 
+    avatarUrl: "https://i.pravatar.cc/150?img=1",
+  },
 
-    department: "Computer Science", 
+  // ... the other students from data/students.ts
+];
 
-    bio: "Passionate about mobile development.", 
+// ── Routes ──────────────────────────────────────────────
 
-    skills: ["React Native", "TypeScript", "Node.js"], 
+// GET /students — return the full list
 
-    avatarUrl: "https://i.pravatar.cc/150?img=1", 
+app.get("/students", (req, res) => {
+  const term = String(req.query.q ?? "").trim().toLowerCase();
 
-  }, 
+  const results = term
+    ? students.filter(
+        (student) =>
+          student.name.toLowerCase().includes(term) ||
+          student.department.toLowerCase().includes(term)
+      )
+    : students;
 
-  // ... the other students from data/students.ts 
+  res.json(results);
+});
 
-]; 
+app.get("/students/:id", (req, res) => {
+  const student = students.find((student) => student.id === req.params.id);
+  if (!student) {
+    return res.status(404).json({ error: "Not found" });
+  }
+  res.json(student);
+});
 
-  
+app.patch("/students/:id", (req, res) => {
+  const index = students.findIndex((student) => student.id === req.params.id);
+  if (index === -1) {
+    return res.status(404).json({ error: "Not found" });
+  }
 
-// ── Routes ────────────────────────────────────────────── 
+  if (!req.body) {
+    return res.status(400).json({ error: "Send a student object" });
+  }
 
-  
+  const current = students[index];
+  students[index] = { ...current, ...req.body, id: current.id };
+  res.json(students[index]);
+});
 
-// GET /students — return the full list 
+// POST /students — add a new student
 
-app.get("/students", (req, res) => { 
+app.post("/students", (req, res) => {
+  const { name, studentId, department, bio, skills } = req.body;
 
-  res.json(students); 
+  if (!name || !studentId || !department) {
+    return res
 
-}); 
+      .status(400)
 
-  
+      .json({ error: "name, studentId and department are required" });
+  }
 
-// POST /students — add a new student 
+  const id = Date.now().toString(); // the SERVER assigns the id
 
-app.post("/students", (req, res) => { 
+  const newStudent = {
+    id,
 
-  const { name, studentId, department, bio, skills } = req.body; 
+    name,
 
-  
+    studentId,
 
-  if (!name || !studentId || !department) { 
+    department,
 
-    return res 
+    bio: bio ?? "",
 
-      .status(400) 
+    skills: skills ?? [],
 
-      .json({ error: "name, studentId and department are required" }); 
+    avatarUrl: `https://i.pravatar.cc/150?u=${id}`,
+  };
 
-  } 
+  students.unshift(newStudent); // prepend so it appears at top
 
-  
+  res.status(201).json(newStudent);
+});
 
-  const id = Date.now().toString(); // the SERVER assigns the id 
+// DELETE /students/:id — remove a student by id
 
-  const newStudent = { 
+app.delete("/students/:id", (req, res) => {
+  const { id } = req.params;
 
-    id, 
+  const before = students.length;
 
-    name, 
+  students = students.filter((s) => s.id !== id);
 
-    studentId, 
+  if (students.length === before) {
+    return res.status(404).json({ error: "Student not found" });
+  }
 
-    department, 
+  res.status(204).send(); // 204 No Content — nothing to return
+});
 
-    bio: bio ?? "", 
+// ── Start ───────────────────────────────────────────────
 
-    skills: skills ?? [], 
+const PORT = 3000;
 
-    avatarUrl: `https://i.pravatar.cc/150?u=${id}`, 
-
-  }; 
-
-  
-
-  students.unshift(newStudent); // prepend so it appears at top 
-
-  res.status(201).json(newStudent); 
-
-}); 
-
-  
-
-// DELETE /students/:id — remove a student by id 
-
-app.delete("/students/:id", (req, res) => { 
-
-  const { id } = req.params; 
-
-  const before = students.length; 
-
-  students = students.filter((s) => s.id !== id); 
-
-  
-
-  if (students.length === before) { 
-
-    return res.status(404).json({ error: "Student not found" }); 
-
-  } 
-
-  res.status(204).send(); // 204 No Content — nothing to return 
-
-}); 
-
-  
-
-// ── Start ─────────────────────────────────────────────── 
-
-const PORT = 3000; 
-
-app.listen(PORT, () => { 
-
-  console.log(`Server running at http://localhost:${PORT}`); 
-
-}); 
+app.listen(PORT, () => {
+  console.log(`Server running at http://localhost:${PORT}`);
+});

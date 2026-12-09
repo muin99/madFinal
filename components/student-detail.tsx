@@ -1,43 +1,63 @@
 // components/student-detail.tsx
 
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useStudents } from "../context/students-context";
 import { Student } from "../data/students";
-import { api } from "../services/api"; 
-
-import { showAlert } from "../services/alert"; 
+import { showAlert } from "../services/alert";
+import { api } from "../services/api";
 
 interface StudentDetailProps {
     student: Student;
 }
 
-export default function StudentDetail({ student }: StudentDetailProps) {
-    // Week 5: dispatch is available from the global context
+export default function StudentDetail({ student: selectedStudent }: StudentDetailProps) {
     const { dispatch } = useStudents();
+    const studentId = selectedStudent.id;
+    const [student, setStudent] = useState<Student | null>(null);
+    const [detailMessage, setDetailMessage] = useState("Loading student details...");
+    const [isEditing, setIsEditing] = useState(false);
+    const [draftBio, setDraftBio] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
 
-   const removeStudent = async () => { 
+    useEffect(() => {
+        api.get<Student>(`/students/${studentId}`)
+            .then(({ data }) => setStudent(data))
+            .catch(() => setDetailMessage("Could not load student details."));
+    }, [studentId]);
 
-    try { 
+    const saveBio = async () => {
+        setIsSaving(true);
 
-        await api.delete(`/students/${student.id}`); 
+        try {
+            const { data } = await api.patch<Student>(`/students/${studentId}`, {
+                bio: draftBio,
+            });
 
-        // Only remove from context after the server confirms 
+            setStudent(data);
+            dispatch({ type: "UPDATE_STUDENT", payload: data });
+            setIsEditing(false);
+        } catch {
+            showAlert("Error", "Could not save the bio. Please try again.");
+        } finally {
+            setIsSaving(false);
+        }
+    };
 
-        dispatch({ type: "REMOVE_STUDENT", payload: student.id }); 
-
-    } catch { 
-
-        showAlert("Error", "Could not remove student. Is the server running?"); 
-
-    } 
-
-}; 
+    const removeStudent = async () => {
+        try {
+            await api.delete(`/students/${studentId}`);
+            dispatch({ type: "REMOVE_STUDENT", payload: studentId });
+        } catch {
+            showAlert("Error", "Could not remove student. Is the server running?");
+        }
+    };
 
     // Ask for confirmation, then remove the student from the global list.
     // Alert.alert does nothing in the web browser, so on web we use the
     // browser's own confirm dialog instead.
     const handleRemove = () => {
-        const message = `Remove ${student.name} from the directory?`;
+        const message = `Remove ${student?.name ?? selectedStudent.name} from the directory?`;
 
         if (Platform.OS === "web") {
             if (window.confirm(message)) {
@@ -51,19 +71,51 @@ export default function StudentDetail({ student }: StudentDetailProps) {
             { text: "Remove", style: "destructive", onPress: removeStudent },
         ]);
     };
+    if (!student) {
+        return (
+            <View style={styles.card}>
+                <Text>{detailMessage}</Text>
+            </View>
+        );
+    }
 
     return (
         <View style={styles.card}>
-            {/* Header row: name + department */}
             <Text style={styles.name}>{student.name}</Text>
             <Text style={styles.department}>{student.department}</Text>
             <Text style={styles.idBadge}>ID: {student.studentId}</Text>
 
             <View style={styles.divider} />
 
-            {/* Bio */}
             <Text style={styles.sectionLabel}>About</Text>
-            <Text style={styles.bio}>{student.bio}</Text>
+            {isEditing ? (
+                <View>
+                    <TextInput
+                        accessibilityLabel="Student bio"
+                        style={styles.bioInput}
+                        value={draftBio}
+                        onChangeText={setDraftBio}
+                        multiline
+                        editable={!isSaving}
+                    />
+                    <Pressable disabled={isSaving} onPress={saveBio}>
+                        <Text style={styles.editAction}>{isSaving ? "Saving..." : "Save"}</Text>
+                    </Pressable>
+                    <Pressable disabled={isSaving} onPress={() => setIsEditing(false)}>
+                        <Text style={styles.editAction}>Cancel</Text>
+                    </Pressable>
+                </View>
+            ) : (
+                <View>
+                    <Text style={styles.bio}>{student.bio}</Text>
+                    <Pressable onPress={() => {
+                        setDraftBio(student.bio);
+                        setIsEditing(true);
+                    }}>
+                        <Text style={styles.editAction}>Edit Bio</Text>
+                    </Pressable>
+                </View>
+            )}
 
             {/* Skills */}
             <Text style={styles.sectionLabel}>Skills</Text>
@@ -76,7 +128,7 @@ export default function StudentDetail({ student }: StudentDetailProps) {
             </View>
 
             {/* Week 5: remove this student from the directory */}
-            <Pressable style={styles.removeButton} onPress={handleRemove}>
+            <Pressable style={styles.removeButton} disabled={isSaving} onPress={handleRemove}>
                 <Text style={styles.removeText}>Remove from Directory</Text>
             </Pressable>
         </View>
@@ -84,6 +136,19 @@ export default function StudentDetail({ student }: StudentDetailProps) {
 }
 
 const styles = StyleSheet.create({
+    bioInput: {
+        borderWidth: 1,
+        borderColor: "#CBD5E1",
+        borderRadius: 8,
+        padding: 10,
+        minHeight: 70,
+        textAlignVertical: "top",
+    },
+    editAction: {
+        color: "#0D9488",
+        fontWeight: "600",
+        paddingVertical: 8,
+    },
     card: {
         margin: 12,
         padding: 20,

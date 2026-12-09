@@ -4,13 +4,14 @@ import StudentItem from "@/components/student-item";
 import { Student } from "@/data/students";
 import { SafeAreaView } from "react-native-safe-area-context";
 import SearchBar from "@/components/search-bar";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 // NEW: import the StudentDetail component to show student details when selected
 import StudentDetail from "@/components/student-detail";
 // NEW (Week 5): read the student list from the global context
 import { useStudents } from "@/context/students-context";
 // NEW (Week 6): custom debounce hook
 import { useDebounce } from "@/hooks/use-debounce";
+import { api } from "@/services/api";
 
 export default function HomeScreen() {
     // State 1: the current search query
@@ -42,61 +43,56 @@ export default function HomeScreen() {
         setSelectedStudent((prev) => (prev?.id === student.id ? null : student));
     }, []);
 
-    // NEW (Week 5): derive the selected student from the global list.
-    // If the selected student was removed, this becomes null and the
-    // detail panel closes on its own.
-    const selected = students.find((s) => s.id === selectedStudent?.id) ?? null;
+    const [searchResults, setSearchResults] = useState<Student[]>([]);
+    const [searchMessage, setSearchMessage] = useState("");
+    const searchTerm = debouncedQuery.trim();
 
-    // Derived value: filter students based on query
-    // This is NOT state — it is computed from state.
-    // NEW (Week 6): useMemo. Only recomputes when students or debouncedQuery change.
-    // Tapping a student (setSelectedStudent) does NOT re-run this.
-    const filtered = useMemo(() => {
-        return students.filter((s) => {
-            return (
-                s.name.toLowerCase().includes(debouncedQuery.toLowerCase()) || // check if name matches query OR
-                s.department.toLowerCase().includes(debouncedQuery.toLowerCase()) // check if department matches query
-            );
-        });
-    }, [students, debouncedQuery]);
+    // Server search sends only matching rows, but needs a request.
+    // Client search is immediate once the full list has been downloaded.
+    useEffect(() => {
+        if (!searchTerm) return;
 
-    // NEW (Week 7): show a spinner while AsyncStorage is loading.
-    // This guard sits after every hook, so the hook order never changes.
-    if (isLoading) { 
+        let active = true;
+        setSearchMessage("Searching...");
 
-    return ( 
+        api.get<Student[]>("/students", { params: { q: searchTerm } })
+            .then(({ data }) => {
+                if (!active) return;
+                setSearchResults(data);
+                setSearchMessage("No students match your search.");
+            })
+            .catch(() => {
+                if (!active) return;
+                setSearchResults([]);
+                setSearchMessage("Could not search students.");
+            });
 
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}> 
+        // Ignore the previous request when the search changes.
+        return () => {
+            active = false;
+        };
+    }, [searchTerm, students]);
 
-            <ActivityIndicator size="large" color="#0D9488" /> 
+    const displayedStudents = searchTerm ? searchResults : students;
+    const selected = displayedStudents.find((student) => student.id === selectedStudent?.id);
 
-            <Text style={{ marginTop: 12, color: "#64748B" }}>Loading students...</Text> 
+    if (isLoading) {
+        return (
+            <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+                <ActivityIndicator size="large" color="#0D9488" />
+                <Text style={{ marginTop: 12, color: "#64748B" }}>Loading students...</Text>
+            </View>
+        );
+    }
 
-        </View> 
-
-    ); 
-
-} 
-
-  
-
-// Error state: the server is unreachable or crashed 
-
-if (error) { 
-
-    return ( 
-
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}> 
-
-            <Text style={{ fontSize: 18, fontWeight: "bold", color: "#EF4444" }}>Connection Error</Text> 
-
-            <Text style={{ color: "#64748B", marginTop: 8, textAlign: "center" }}>{error}</Text> 
-
-        </View> 
-
-    ); 
-
-} 
+    if (error) {
+        return (
+            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}>
+                <Text style={{ fontSize: 18, fontWeight: "bold", color: "#EF4444" }}>Connection Error</Text>
+                <Text style={{ color: "#64748B", marginTop: 8, textAlign: "center" }}>{error}</Text>
+            </View>
+        );
+    }
 
     return (
         // View is the container that contains the list of students.
@@ -113,20 +109,22 @@ if (error) {
             <SearchBar ref={searchRef} value={query} onChangeText={setQuery} />
 
             <FlatList
-                data={filtered}
+                data={displayedStudents}
                 keyExtractor={(item) => item.id}
                 // NEW: update the onPress handler to toggle selection and pass isSelected prop to StudentItem
                 // and the isSelected prop is used to conditionally style the selected student item in the list (e.g., highlight it)
                 renderItem={({ item }) => <StudentItem student={item} onPress={handleSelect} isSelected={selectedStudent?.id === item.id} />}
                 ListEmptyComponent={
                     <View style={styles.empty}>
-                        <Text style={styles.emptyText}>No students match "{query}"</Text>
+                        <Text style={styles.emptyText}>
+                            {searchTerm ? searchMessage : "No students in the directory."}
+                        </Text>
                     </View>
                 }
             />
 
             {/* NEW: Detail panel — only shown when a student is selected */}
-            {selected && <StudentDetail student={selected} />}
+            {selected && <StudentDetail key={selected.id} student={selected} />}
         </SafeAreaView>
     );
 }
